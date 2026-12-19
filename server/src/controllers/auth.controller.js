@@ -57,8 +57,14 @@ const attachAuthCookie = (res, user) => {
   });
 };
 
-const getClientBaseUrl = () =>
-  (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+const getClientBaseUrl = () => {
+  if (process.env.CLIENT_URL?.trim()) {
+    return process.env.CLIENT_URL.trim().replace(/\/+$/, '');
+  }
+  return process.env.VERCEL === '1'
+    ? 'https://campus-hire-ai-psi.vercel.app'
+    : 'http://localhost:5173';
+};
 
 const redirectLoginWithError = (res, message) => {
   const target = `${getClientBaseUrl()}/login?error=${encodeURIComponent(message)}`;

@@ -6,9 +6,14 @@ export const isGoogleOAuthConfigured = () =>
       process.env.GOOGLE_CLIENT_SECRET?.trim()
   );
 
-export const getGoogleCallbackUrl = () =>
-  process.env.GOOGLE_CALLBACK_URL?.trim() ||
-  'http://localhost:5000/api/auth/google/callback';
+export const getGoogleCallbackUrl = () => {
+  if (process.env.GOOGLE_CALLBACK_URL?.trim()) {
+    return process.env.GOOGLE_CALLBACK_URL.trim();
+  }
+  return process.env.VERCEL === '1'
+    ? 'https://campus-hire-ai-c52b.vercel.app/api/auth/google/callback'
+    : 'http://localhost:5000/api/auth/google/callback';
+};
 
 export const createGoogleOAuthClient = () => {
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();

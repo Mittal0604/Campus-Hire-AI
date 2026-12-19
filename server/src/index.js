@@ -19,10 +19,21 @@ const port = process.env.PORT || 5000;
 app.set('trust proxy', 1);
 
 const normalizeOrigin = (url) => url?.trim().replace(/\/+$/, '');
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
-  .split(',')
-  .map(normalizeOrigin)
-  .filter(Boolean);
+const defaultClientUrl =
+  process.env.VERCEL === '1'
+    ? 'https://campus-hire-ai-psi.vercel.app'
+    : 'http://localhost:5173';
+const allowedOrigins = Array.from(
+  new Set([
+    ...(process.env.CLIENT_URL || defaultClientUrl)
+      .split(',')
+      .map(normalizeOrigin)
+      .filter(Boolean),
+    ...(process.env.VERCEL === '1'
+      ? ['https://campus-hire-ai-psi.vercel.app']
+      : []),
+  ])
+);
 
 app.use(
   cors({
