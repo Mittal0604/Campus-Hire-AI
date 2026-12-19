@@ -16,14 +16,36 @@ import './models/InterviewSession.js';
 const app = express();
 const port = process.env.PORT || 5000;
 
+app.set('trust proxy', 1);
+
+const normalizeOrigin = (url) => url?.trim().replace(/\/+$/, '');
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(normalizeOrigin(origin))) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
   })
 );
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
+
+const requireDbConnection = async (_req, _res, next) => {
+  try {
+    await connectDB();
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
 
 app.get('/', (_req, res) => {
   res.status(200).json({
@@ -40,11 +62,11 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.use('/api/auth', authRoutes);
-app.use('/api/jobs', jobRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/scans', scanRoutes);
-app.use('/api/interviews', interviewRoutes);
+app.use('/api/auth', requireDbConnection, authRoutes);
+app.use('/api/jobs', requireDbConnection, jobRoutes);
+app.use('/api/admin', requireDbConnection, adminRoutes);
+app.use('/api/scans', requireDbConnection, scanRoutes);
+app.use('/api/interviews', requireDbConnection, interviewRoutes);
 
 app.use((err, req, res, next) => {
   if (res.headersSent) {
@@ -69,4 +91,8 @@ const start = async () => {
   }
 };
 
-start();
+if (!process.env.VERCEL) {
+  start();
+}
+
+export default app;

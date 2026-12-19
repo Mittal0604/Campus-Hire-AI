@@ -6,6 +6,8 @@ const FALLBACK_DNS_SERVERS = ['8.8.8.8', '1.1.1.1'];
 const MAX_CONNECT_ATTEMPTS = 5;
 const RETRY_DELAY_MS = 500;
 
+let connectionPromise = null;
+
 /**
  * Node's c-ares resolver on Windows can fall back to 127.0.0.1, causing
  * mongodb+srv:// SRV lookups to fail with ECONNREFUSED. Configure public
@@ -31,16 +33,7 @@ const isRetryableNetworkError = (error) =>
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const connectDB = async () => {
-  const mongoUri = process.env.MONGO_URI?.trim();
-
-  if (!mongoUri) {
-    console.warn(
-      'MONGO_URI is empty. Continuing without a database connection.'
-    );
-    return;
-  }
-
+const connectWithRetry = async (mongoUri) => {
   ensureSrvDnsServers(mongoUri);
 
   for (let attempt = 1; attempt <= MAX_CONNECT_ATTEMPTS; attempt += 1) {
@@ -61,4 +54,27 @@ export const connectDB = async () => {
       await delay(RETRY_DELAY_MS * attempt);
     }
   }
+};
+
+export const connectDB = async () => {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  const mongoUri = process.env.MONGO_URI?.trim();
+  if (!mongoUri) {
+    console.warn(
+      'MONGO_URI is empty. Continuing without a database connection.'
+    );
+    return;
+  }
+
+  if (!connectionPromise) {
+    connectionPromise = connectWithRetry(mongoUri).catch((error) => {
+      connectionPromise = null;
+      throw error;
+    });
+  }
+
+  await connectionPromise;
 };
