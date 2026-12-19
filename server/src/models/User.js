@@ -16,12 +16,32 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: function requirePasswordForLocal() {
+        return this.authProvider === 'local';
+      },
     },
     role: {
       type: String,
       enum: ['student', 'admin'],
       default: 'student',
+    },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local',
+    },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    avatar: {
+      type: String,
+      trim: true,
     },
   },
   { timestamps: true }

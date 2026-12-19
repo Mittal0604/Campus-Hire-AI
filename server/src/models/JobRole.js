@@ -12,6 +12,21 @@ const jobRoleSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    location: {
+      type: String,
+      trim: true,
+      default: 'Remote / Hybrid',
+    },
+    ctc: {
+      type: String,
+      trim: true,
+      default: 'Competitive',
+    },
+    experienceLevel: {
+      type: String,
+      trim: true,
+      default: 'Fresher',
+    },
     description: {
       type: String,
       required: true,

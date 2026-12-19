@@ -3,6 +3,11 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import { connectDB } from './config/db.js';
+import adminRoutes from './routes/admin.routes.js';
+import authRoutes from './routes/auth.routes.js';
+import interviewRoutes from './routes/interview.routes.js';
+import jobRoutes from './routes/job.routes.js';
+import scanRoutes from './routes/scan.routes.js';
 import './models/User.js';
 import './models/JobRole.js';
 import './models/ResumeScan.js';
@@ -34,6 +39,12 @@ app.get('/api/health', (_req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+app.use('/api/auth', authRoutes);
+app.use('/api/jobs', jobRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/scans', scanRoutes);
+app.use('/api/interviews', interviewRoutes);
 
 app.use((err, req, res, next) => {
   if (res.headersSent) {
