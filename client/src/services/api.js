@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const PROD_API_URL = 'https://campus-hire-ai-c52b.vercel.app/api';
+const PROD_API_URL = 'https://campus-hire-ai-psi.vercel.app/api';
 const configuredUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '');
 const baseURL = configuredUrl
   ? configuredUrl.endsWith('/api')

@@ -62,7 +62,7 @@ const getClientBaseUrl = () => {
     return process.env.CLIENT_URL.trim().replace(/\/+$/, '');
   }
   return process.env.VERCEL === '1'
-    ? 'https://campus-hire-ai-psi.vercel.app'
+    ? 'https://campus-hire-ai-c52b.vercel.app'
     : 'http://localhost:5173';
 };
 

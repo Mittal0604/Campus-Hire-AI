@@ -11,7 +11,7 @@ export const getGoogleCallbackUrl = () => {
     return process.env.GOOGLE_CALLBACK_URL.trim();
   }
   return process.env.VERCEL === '1'
-    ? 'https://campus-hire-ai-c52b.vercel.app/api/auth/google/callback'
+    ? 'https://campus-hire-ai-psi.vercel.app/api/auth/google/callback'
     : 'http://localhost:5000/api/auth/google/callback';
 };
 

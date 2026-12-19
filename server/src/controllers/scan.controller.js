@@ -1,4 +1,3 @@
-import { PDFParse } from 'pdf-parse';
 import JobRole from '../models/JobRole.js';
 import ResumeScan from '../models/ResumeScan.js';
 import { analyzeResumeWithLLM } from '../services/llm.service.js';
@@ -10,6 +9,7 @@ const hasPdfMagicBytes = (buffer) =>
   buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 
 const extractPdfText = async (buffer) => {
+  const { PDFParse } = await import('pdf-parse');
   const parser = new PDFParse({ data: buffer });
   try {
     const result = await parser.getText();
