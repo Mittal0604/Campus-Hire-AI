@@ -1,3 +1,4 @@
+import { extractText } from 'unpdf';
 import JobRole from '../models/JobRole.js';
 import ResumeScan from '../models/ResumeScan.js';
 import { analyzeResumeWithLLM } from '../services/llm.service.js';
@@ -9,19 +10,10 @@ const hasPdfMagicBytes = (buffer) =>
   buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 
 const extractPdfText = async (buffer) => {
-  if (!globalThis.pdfjsWorker) {
-    globalThis.pdfjsWorker = await import(
-      'pdfjs-dist/legacy/build/pdf.worker.mjs'
-    );
-  }
-  const { PDFParse } = await import('pdf-parse');
-  const parser = new PDFParse({ data: buffer, verbosity: 0 });
-  try {
-    const result = await parser.getText();
-    return (result?.text || '').trim();
-  } finally {
-    await parser.destroy().catch(() => {});
-  }
+  const { text } = await extractText(new Uint8Array(buffer), {
+    mergePages: true,
+  });
+  return (text || '').trim();
 };
 
 export const createScan = async (req, res, next) => {

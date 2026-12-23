@@ -8,8 +8,7 @@
   ],
   "functions": {
     "api/index.js": {
-      "maxDuration": 30,
-      "includeFiles": "node_modules/pdfjs-dist/**"
+      "maxDuration": 30
     }
   }
 }
