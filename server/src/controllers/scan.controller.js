@@ -9,8 +9,13 @@ const hasPdfMagicBytes = (buffer) =>
   buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 
 const extractPdfText = async (buffer) => {
+  if (!globalThis.pdfjsWorker) {
+    globalThis.pdfjsWorker = await import(
+      'pdfjs-dist/legacy/build/pdf.worker.mjs'
+    );
+  }
   const { PDFParse } = await import('pdf-parse');
-  const parser = new PDFParse({ data: buffer });
+  const parser = new PDFParse({ data: buffer, verbosity: 0 });
   try {
     const result = await parser.getText();
     return (result?.text || '').trim();
@@ -44,7 +49,8 @@ export const createScan = async (req, res, next) => {
     let resumeText = '';
     try {
       resumeText = await extractPdfText(req.file.buffer);
-    } catch {
+    } catch (parseError) {
+      console.error('PDF parse error:', parseError);
       return res.status(400).json({
         message: 'Unable to parse the uploaded PDF file.',
       });
