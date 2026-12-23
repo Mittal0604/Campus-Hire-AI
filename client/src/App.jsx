@@ -38,7 +38,7 @@ export function App() {
               <Route
                 path="/jobs"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['student']}>
                     <JobsPage />
                   </ProtectedRoute>
                 }
@@ -47,7 +47,7 @@ export function App() {
               <Route
                 path="/resume-scanner"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['student']}>
                     <ResumeScannerPage />
                   </ProtectedRoute>
                 }
@@ -56,7 +56,7 @@ export function App() {
               <Route
                 path="/mock-interview"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['student']}>
                     <MockInterviewPage />
                   </ProtectedRoute>
                 }

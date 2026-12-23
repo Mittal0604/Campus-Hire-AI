@@ -18,9 +18,6 @@ const ROLE_LINKS = {
   admin: [
     { to: '/', label: 'Home' },
     { to: '/admin', label: 'Admin Console' },
-    { to: '/jobs', label: 'Jobs' },
-    { to: '/resume-scanner', label: 'Resume Scanner' },
-    { to: '/mock-interview', label: 'Mock Interview' },
   ],
 };
 
