@@ -8,7 +8,9 @@ import adminRoutes from './routes/admin.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import interviewRoutes from './routes/interview.routes.js';
 import jobRoutes from './routes/job.routes.js';
+import paymentRoutes from './routes/payment.routes.js';
 import scanRoutes from './routes/scan.routes.js';
+import { handleWebhook } from './controllers/payment.controller.js';
 import './models/User.js';
 import './models/JobRole.js';
 import './models/ResumeScan.js';
@@ -47,8 +49,6 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '10kb' }));
-app.use(cookieParser());
 
 const requireDbConnection = async (_req, res, next) => {
   try {
@@ -63,6 +63,17 @@ const requireDbConnection = async (_req, res, next) => {
     return next(error);
   }
 };
+
+// Mount Razorpay webhook before express.json() so signature verification receives the raw body.
+app.post(
+  '/api/payments/webhook',
+  requireDbConnection,
+  express.raw({ type: 'application/json' }),
+  handleWebhook
+);
+
+app.use(express.json({ limit: '10kb' }));
+app.use(cookieParser());
 
 app.get('/', (_req, res) => {
   res.status(200).json({
@@ -83,6 +94,7 @@ app.use('/api/auth', requireDbConnection, authRoutes);
 app.use('/api/jobs', requireDbConnection, jobRoutes);
 app.use('/api/admin', requireDbConnection, adminRoutes);
 app.use('/api/scans', requireDbConnection, scanRoutes);
+app.use('/api/payments', requireDbConnection, paymentRoutes);
 app.use('/api/interviews', requireDbConnection, interviewRoutes);
 
 app.use((err, req, res, next) => {

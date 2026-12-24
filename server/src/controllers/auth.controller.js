@@ -26,6 +26,7 @@ const sanitizeUser = (user) => ({
   authProvider: user.authProvider,
   isVerified: user.isVerified,
   avatar: user.avatar || '',
+  premiumScanCredits: user.premiumScanCredits ?? 0,
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
 });

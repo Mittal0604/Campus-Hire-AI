@@ -3,14 +3,19 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 import { Loader } from '../components/ui/Loader';
+import { useAuth } from '../context/AuthContext';
 import { getJobs } from '../services/jobService';
+import { createOrder, verifyPayment } from '../services/paymentService';
 import { getMyScans, uploadResumeScan } from '../services/scanService';
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
 export const ResumeScannerPage = () => {
+  const { user, refreshUser } = useAuth();
   const [searchParams] = useSearchParams();
   const initialRoleId = searchParams.get('roleId') || '';
+
+  const premiumScanCredits = user?.premiumScanCredits ?? 0;
 
   const [roles, setRoles] = useState([]);
   const [rolesLoading, setRolesLoading] = useState(true);
@@ -19,8 +24,13 @@ export const ResumeScannerPage = () => {
   const [jobRoleId, setJobRoleId] = useState(initialRoleId);
   const [resumeFile, setResumeFile] = useState(null);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [usePremiumScan, setUsePremiumScan] = useState(false);
   const [scanError, setScanError] = useState('');
   const [scanning, setScanning] = useState(false);
+
+  const [buyingCredit, setBuyingCredit] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState('');
+  const [paymentError, setPaymentError] = useState('');
 
   const [latestScan, setLatestScan] = useState(null);
 
@@ -100,9 +110,81 @@ export const ResumeScannerPage = () => {
     setResumeFile(selected);
   };
 
+  const handleBuyPremiumScan = async () => {
+    setPaymentError('');
+    setPaymentMessage('');
+
+    if (typeof window.Razorpay !== 'function') {
+      setPaymentError(
+        'Razorpay checkout script failed to load. Please refresh the page and try again.'
+      );
+      return;
+    }
+
+    setBuyingCredit(true);
+    try {
+      const orderData = await createOrder();
+
+      const razorpay = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'CampusHire AI',
+        description: 'Premium Resume Deep Scan (1 Credit)',
+        order_id: orderData.orderId,
+        prefill: {
+          name: user?.name || '',
+          email: user?.email || '',
+        },
+        theme: {
+          color: '#4f46e5',
+        },
+        handler: async (checkoutResponse) => {
+          try {
+            const verification = await verifyPayment({
+              razorpay_order_id: checkoutResponse.razorpay_order_id,
+              razorpay_payment_id: checkoutResponse.razorpay_payment_id,
+              razorpay_signature: checkoutResponse.razorpay_signature,
+            });
+            await refreshUser();
+            setUsePremiumScan(true);
+            setPaymentMessage(
+              verification.message || '1 Premium Scan credit added to your account.'
+            );
+          } catch (verifyErr) {
+            setPaymentError(
+              verifyErr.message || 'Payment verification failed. Contact support.'
+            );
+          } finally {
+            setBuyingCredit(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setBuyingCredit(false);
+          },
+        },
+      });
+
+      razorpay.on('payment.failed', (failureEvent) => {
+        setPaymentError(
+          failureEvent?.error?.description ||
+            'Payment failed or was cancelled. Please try again.'
+        );
+        setBuyingCredit(false);
+      });
+
+      razorpay.open();
+    } catch (err) {
+      setPaymentError(err.message || 'Unable to initiate Razorpay order.');
+      setBuyingCredit(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setScanError('');
+    setPaymentMessage('');
 
     if (!jobRoleId) {
       setScanError('Please select a target job role.');
@@ -114,9 +196,12 @@ export const ResumeScannerPage = () => {
       return;
     }
 
+    const scanType =
+      usePremiumScan && premiumScanCredits > 0 ? 'premium' : 'standard';
+
     setScanning(true);
     try {
-      const created = await uploadResumeScan(resumeFile, jobRoleId);
+      const created = await uploadResumeScan(resumeFile, jobRoleId, scanType);
       setLatestScan(created);
       setHistoryState((prev) => ({
         ...prev,
@@ -124,6 +209,12 @@ export const ResumeScannerPage = () => {
       }));
       setResumeFile(null);
       setFileInputKey((k) => k + 1);
+      if (scanType === 'premium') {
+        const updatedUser = await refreshUser();
+        if ((updatedUser?.premiumScanCredits ?? 0) <= 0) {
+          setUsePremiumScan(false);
+        }
+      }
     } catch (err) {
       setScanError(err.message || 'Failed to analyze resume.');
     } finally {
@@ -143,13 +234,41 @@ export const ResumeScannerPage = () => {
           </p>
         </div>
 
-        <Link
-          to="/jobs"
-          className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Browse Job Roles
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span
+            data-testid="premium-credits-badge"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800"
+          >
+            Premium Scan Credits: {premiumScanCredits}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleBuyPremiumScan}
+            disabled={buyingCredit || scanning}
+            className="inline-flex items-center justify-center rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 shadow-xs hover:bg-amber-400 disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            {buyingCredit ? 'Opening Checkout...' : 'Buy Premium Scan (₹99)'}
+          </button>
+
+          <Link
+            to="/jobs"
+            className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Browse Job Roles
+          </Link>
+        </div>
       </div>
+
+      {paymentMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+        >
+          {paymentMessage}
+        </div>
+      )}
+      <ErrorBanner message={paymentError} />
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Upload Form */}
@@ -218,6 +337,26 @@ export const ResumeScannerPage = () => {
               )}
             </div>
 
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={usePremiumScan && premiumScanCredits > 0}
+                  disabled={premiumScanCredits <= 0 || scanning}
+                  onChange={(e) => setUsePremiumScan(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50"
+                />
+                <span className="text-xs leading-relaxed text-slate-700">
+                  <span className="block font-semibold text-slate-900">
+                    Run Premium Deep Scan (uses 1 credit)
+                  </span>
+                  {premiumScanCredits > 0
+                    ? 'Includes ATS keyword breakdown and AI-rewritten STAR resume bullet points.'
+                    : 'Purchase a ₹99 credit above to unlock ATS keyword breakdown and bullet rewrites.'}
+                </span>
+              </label>
+            </div>
+
             <button
               type="submit"
               disabled={scanning || rolesLoading || roles.length === 0}
@@ -229,7 +368,11 @@ export const ResumeScannerPage = () => {
                   <span>Analyzing Resume...</span>
                 </>
               ) : (
-                <span>Scan Resume</span>
+                <span>
+                  {usePremiumScan && premiumScanCredits > 0
+                    ? 'Run Premium Deep Scan'
+                    : 'Scan Resume'}
+                </span>
               )}
             </button>
           </form>
@@ -264,9 +407,16 @@ export const ResumeScannerPage = () => {
                     {latestScan.company} •{' '}
                     {new Date(latestScan.createdAt).toLocaleString()}
                   </p>
-                  <h3 className="text-lg font-bold text-slate-900">
-                    {latestScan.jobTitle}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-bold text-slate-900">
+                      {latestScan.jobTitle}
+                    </h3>
+                    {latestScan.scanType === 'premium' && (
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-900">
+                        Premium Deep Scan
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <span className="shrink-0 rounded-xl bg-indigo-50 px-3.5 py-2 text-xl font-extrabold text-indigo-700">
                   {latestScan.heuristicScore}%
@@ -339,6 +489,73 @@ export const ResumeScannerPage = () => {
                   {latestScan.feedback}
                 </p>
               </div>
+
+              {latestScan.scanType === 'premium' &&
+                latestScan.atsKeywordBreakdown?.length > 0 && (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-indigo-900">
+                      ATS Keyword Breakdown
+                    </p>
+                    <div className="space-y-2">
+                      {latestScan.atsKeywordBreakdown.map((item) => (
+                        <div
+                          key={item.keyword}
+                          className="rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-900">
+                              {item.keyword}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-semibold ${
+                                item.found
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {item.found ? 'Detected' : 'Missing'}
+                            </span>
+                          </div>
+                          {item.suggestion && (
+                            <p className="mt-1 text-slate-600">{item.suggestion}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {latestScan.scanType === 'premium' &&
+                latestScan.rewrittenBullets?.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                      Rewritten Resume Bullet Points
+                    </p>
+                    <div className="space-y-2.5">
+                      {latestScan.rewrittenBullets.map((bullet, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-lg border border-amber-100 bg-white p-3 text-xs space-y-1.5"
+                        >
+                          {bullet.original && (
+                            <p className="text-slate-500">
+                              <span className="font-semibold text-slate-600">
+                                Original:{' '}
+                              </span>
+                              {bullet.original}
+                            </p>
+                          )}
+                          <p className="text-slate-900 font-medium">
+                            <span className="font-bold text-emerald-700">
+                              Improved:{' '}
+                            </span>
+                            {bullet.improved}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
             </div>
           )}
         </section>
@@ -383,8 +600,15 @@ export const ResumeScannerPage = () => {
                   }`}
                 >
                   <div className="space-y-1 min-w-0">
-                    <p className="text-sm font-semibold text-slate-900">
-                      {scan.company} — {scan.jobTitle}
+                    <p className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                      <span>
+                        {scan.company} — {scan.jobTitle}
+                      </span>
+                      {scan.scanType === 'premium' && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                          Premium
+                        </span>
+                      )}
                     </p>
                     <p className="text-xs text-slate-500">
                       {new Date(scan.createdAt).toLocaleString()} • Matched{' '}

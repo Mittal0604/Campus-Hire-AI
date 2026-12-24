@@ -43,6 +43,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    premiumScanCredits: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   { timestamps: true }
 );

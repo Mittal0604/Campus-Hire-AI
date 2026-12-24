@@ -29,6 +29,16 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    try {
+      const response = await api.get('/auth/me');
+      setUser(response.data?.user || null);
+      return response.data?.user || null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     refreshSession();
   }, [refreshSession]);
@@ -101,6 +111,7 @@ export const AuthProvider = ({ children }) => {
       loading,
       submitting,
       refreshSession,
+      refreshUser,
       loginWithEmail,
       registerAccount,
       loginWithGoogle,
@@ -111,6 +122,7 @@ export const AuthProvider = ({ children }) => {
       loading,
       submitting,
       refreshSession,
+      refreshUser,
       loginWithEmail,
       registerAccount,
       loginWithGoogle,

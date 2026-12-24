@@ -1,6 +1,7 @@
 import { extractText } from 'unpdf';
 import JobRole from '../models/JobRole.js';
 import ResumeScan from '../models/ResumeScan.js';
+import User from '../models/User.js';
 import { analyzeResumeWithLLM } from '../services/llm.service.js';
 import { createScanSchema } from '../validators/scan.validator.js';
 
@@ -55,7 +56,9 @@ export const createScan = async (req, res, next) => {
       });
     }
 
-    const { jobRoleId } = parsedBody.data;
+    const { jobRoleId, scanType } = parsedBody.data;
+    const isPremium = scanType === 'premium';
+
     const jobRole = await JobRole.findOne({ _id: jobRoleId, isActive: true });
     if (!jobRole) {
       return res.status(404).json({
@@ -63,16 +66,63 @@ export const createScan = async (req, res, next) => {
       });
     }
 
-    const analysis = await analyzeResumeWithLLM({ resumeText, jobRole });
+    let reservedCredit = false;
+    let remainingCredits = req.user.premiumScanCredits ?? 0;
 
-    const createdScan = await ResumeScan.create({
-      userId: req.user._id,
-      jobRoleId: jobRole._id,
-      heuristicScore: analysis.heuristicScore,
-      matchedSkills: analysis.matchedSkills,
-      missingSkills: analysis.missingSkills,
-      feedback: analysis.feedback,
-    });
+    if (isPremium) {
+      if (remainingCredits <= 0) {
+        return res.status(402).json({
+          message:
+            'Insufficient premium scan credits. Purchase a Premium Scan pack (₹99) to unlock deep reports.',
+        });
+      }
+
+      const decrementedUser = await User.findOneAndUpdate(
+        { _id: req.user._id, premiumScanCredits: { $gt: 0 } },
+        { $inc: { premiumScanCredits: -1 } },
+        { returnDocument: 'after' }
+      ).select('premiumScanCredits');
+
+      if (!decrementedUser) {
+        return res.status(402).json({
+          message:
+            'Insufficient premium scan credits. Purchase a Premium Scan pack (₹99) to unlock deep reports.',
+        });
+      }
+
+      reservedCredit = true;
+      remainingCredits = decrementedUser.premiumScanCredits;
+    }
+
+    let createdScan;
+    try {
+      const analysis = await analyzeResumeWithLLM({
+        resumeText,
+        jobRole,
+        scanType,
+      });
+
+      createdScan = await ResumeScan.create({
+        userId: req.user._id,
+        jobRoleId: jobRole._id,
+        scanType,
+        heuristicScore: analysis.heuristicScore,
+        matchedSkills: analysis.matchedSkills,
+        missingSkills: analysis.missingSkills,
+        feedback: analysis.feedback,
+        atsKeywordBreakdown: isPremium ? analysis.atsKeywordBreakdown || [] : [],
+        rewrittenBullets: isPremium ? analysis.rewrittenBullets || [] : [],
+      });
+    } catch (scanError) {
+      if (reservedCredit) {
+        await User.findByIdAndUpdate(req.user._id, {
+          $inc: { premiumScanCredits: 1 },
+        }).catch((refundErr) => {
+          console.error('Failed to refund premium scan credit:', refundErr);
+        });
+      }
+      throw scanError;
+    }
 
     const populatedScan = await ResumeScan.findById(createdScan._id).populate(
       'jobRoleId',
@@ -81,6 +131,7 @@ export const createScan = async (req, res, next) => {
 
     return res.status(201).json({
       scan: populatedScan,
+      remainingCredits,
     });
   } catch (error) {
     return next(error);

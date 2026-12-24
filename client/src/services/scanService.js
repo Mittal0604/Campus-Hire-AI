@@ -13,6 +13,13 @@ const normalizeScan = (scan) => {
     matchedSkills: Array.isArray(scan.matchedSkills) ? scan.matchedSkills : [],
     missingSkills: Array.isArray(scan.missingSkills) ? scan.missingSkills : [],
     feedback: scan.feedback || '',
+    scanType: scan.scanType || 'standard',
+    atsKeywordBreakdown: Array.isArray(scan.atsKeywordBreakdown)
+      ? scan.atsKeywordBreakdown
+      : [],
+    rewrittenBullets: Array.isArray(scan.rewrittenBullets)
+      ? scan.rewrittenBullets
+      : [],
     createdAt: scan.createdAt,
   };
 };
@@ -20,10 +27,15 @@ const normalizeScan = (scan) => {
 /**
  * Upload a PDF resume and run heuristic skill-gap analysis against a JobRole.
  */
-export const uploadResumeScan = async (file, jobRoleId) => {
+export const uploadResumeScan = async (
+  file,
+  jobRoleId,
+  scanType = 'standard'
+) => {
   const formData = new FormData();
   formData.append('resume', file);
   formData.append('jobRoleId', jobRoleId);
+  formData.append('scanType', scanType);
 
   const response = await api.post('/scans', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
