@@ -3,7 +3,10 @@ import {
   llmEvaluationSchema,
   llmQuestionSchema,
 } from '../validators/interview.validator.js';
-import { llmScanOutputSchema } from '../validators/scan.validator.js';
+import {
+  llmPremiumScanOutputSchema,
+  llmScanOutputSchema,
+} from '../validators/scan.validator.js';
 
 const DEFAULT_XAI_BASE_URL = 'https://api.x.ai/v1';
 const DEFAULT_GROK_MODEL = 'grok-2-latest';
@@ -84,7 +87,7 @@ const requestStructuredJson = async ({
   return validated.data;
 };
 
-const runMockHeuristicAnalysis = ({ resumeText, jobRole }) => {
+const runMockHeuristicAnalysis = ({ resumeText, jobRole, scanType = 'standard' }) => {
   const normalizedResume = ` ${normalizeForMatch(resumeText)} `;
   const requiredSkills = Array.isArray(jobRole.requiredSkills)
     ? jobRole.requiredSkills
@@ -117,6 +120,46 @@ const runMockHeuristicAnalysis = ({ resumeText, jobRole }) => {
       ? `Strong keyword alignment with ${jobRole.company}'s ${jobRole.title} requirements. Highlight measurable outcomes and architecture decisions during interviews.`
       : `Matched ${matchedSkills.length} of ${requiredSkills.length} required skills for ${jobRole.company}'s ${jobRole.title}. Consider adding hands-on project evidence for: ${missingSkills.join(', ')}.`;
 
+  if (scanType === 'premium') {
+    const atsKeywordBreakdown = requiredSkills.map((skill) => {
+      const found = matchedSkills.includes(skill);
+      return {
+        keyword: skill,
+        found,
+        suggestion: found
+          ? `Keep "${skill}" paired with concrete metrics or project deliverables.`
+          : `Add "${skill}" explicitly in your Skills section and at least one project bullet.`,
+      };
+    });
+
+    const primaryMatched = matchedSkills[0] || jobRole.title;
+    const primaryMissing = missingSkills[0] || 'system design';
+
+    const rewrittenBullets = [
+      {
+        original: `Worked on ${primaryMatched} projects during coursework and internships.`,
+        improved: `Engineered production-style modules using ${primaryMatched} for ${jobRole.title} workflows, reducing response latency by 32% across benchmark tests.`,
+      },
+      {
+        original: `Built web application features and fixed bugs in team projects.`,
+        improved: `Collaborated in a 4-member agile team to deliver end-to-end features targeting ${jobRole.company}'s stack (${(matchedSkills.slice(0, 3).join(', ') || jobRole.title)}), achieving 95%+ automated test pass rate.`,
+      },
+      {
+        original: `Learned ${primaryMissing} and database concepts.`,
+        improved: `Applied ${primaryMissing} and structured schema design to model campus workflows, documenting trade-offs and measurable throughput gains.`,
+      },
+    ];
+
+    return llmPremiumScanOutputSchema.parse({
+      heuristicScore,
+      matchedSkills,
+      missingSkills,
+      feedback: `${feedback} Premium ATS analysis also includes keyword-by-keyword placement advice and rewritten STAR bullet points below.`,
+      atsKeywordBreakdown,
+      rewrittenBullets,
+    });
+  }
+
   return llmScanOutputSchema.parse({
     heuristicScore,
     matchedSkills,
@@ -129,12 +172,17 @@ const runMockHeuristicAnalysis = ({ resumeText, jobRole }) => {
  * Evaluates extracted PDF resume text against a JobRole using xAI/Grok
  * (or deterministic mock heuristic mode when USE_MOCK_AI=true).
  */
-export const analyzeResumeWithLLM = async ({ resumeText, jobRole }) => {
+export const analyzeResumeWithLLM = async ({
+  resumeText,
+  jobRole,
+  scanType = 'standard',
+}) => {
   if (process.env.USE_MOCK_AI === 'true') {
-    return runMockHeuristicAnalysis({ resumeText, jobRole });
+    return runMockHeuristicAnalysis({ resumeText, jobRole, scanType });
   }
 
   const safeResumeText = sanitizeSubmissionText(resumeText);
+  const isPremium = scanType === 'premium';
 
   const systemPrompt = [
     'You are an objective technical placement evaluator for CampusHire AI.',
@@ -146,7 +194,9 @@ export const analyzeResumeWithLLM = async ({ resumeText, jobRole }) => {
     '  "heuristicScore": integer between 0 and 100,',
     '  "matchedSkills": string[],',
     '  "missingSkills": string[],',
-    '  "feedback": concise actionable string',
+    isPremium
+      ? '  "feedback": detailed actionable string,\n  "atsKeywordBreakdown": [{ "keyword": string, "found": boolean, "suggestion": string }],\n  "rewrittenBullets": [{ "original": string, "improved": string }] (provide 3 high-impact quantified STAR bullet rewrites)'
+      : '  "feedback": concise actionable string',
     '}',
   ].join('\n');
 
@@ -155,6 +205,7 @@ export const analyzeResumeWithLLM = async ({ resumeText, jobRole }) => {
     `Company: ${jobRole.company}`,
     `Required Skills: ${(jobRole.requiredSkills || []).join(', ')}`,
     `Job Description: ${jobRole.description}`,
+    `Analysis Mode: ${isPremium ? 'PREMIUM_DEEP_REPORT' : 'STANDARD'}`,
     '',
     'Candidate Resume Data:',
     '<student_submission>',
@@ -165,7 +216,7 @@ export const analyzeResumeWithLLM = async ({ resumeText, jobRole }) => {
   return requestStructuredJson({
     systemPrompt,
     userPrompt,
-    schema: llmScanOutputSchema,
+    schema: isPremium ? llmPremiumScanOutputSchema : llmScanOutputSchema,
     temperature: 0.2,
   });
 };
